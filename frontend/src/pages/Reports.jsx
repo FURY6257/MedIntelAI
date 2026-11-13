@@ -1,314 +1,513 @@
 import React, { useEffect, useState } from "react";
+import { motion } from "framer-motion";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import hospitalLogo from "../assets/medintel-logo.png";
 import doctorSign from "../assets/signature.png";
 import seal from "../assets/seal.png";
+import {
+  MdSearch,
+  MdVisibility,
+  MdDownload,
+  MdDelete,
+  MdDescription,
+  MdFilterList,
+} from "react-icons/md";
+
+const avatarGradients = [
+  "linear-gradient(135deg, #0ea5e9, #6366f1)",
+  "linear-gradient(135deg, #10b981, #059669)",
+  "linear-gradient(135deg, #f59e0b, #d97706)",
+  "linear-gradient(135deg, #8b5cf6, #7c3aed)",
+  "linear-gradient(135deg, #ef4444, #dc2626)",
+];
+
+const severityConfig = {
+  high: { bg: "rgba(239,68,68,0.12)", color: "#ef4444", label: "High" },
+  severe: { bg: "rgba(239,68,68,0.12)", color: "#ef4444", label: "Severe" },
+  critical: { bg: "rgba(239,68,68,0.12)", color: "#ef4444", label: "Critical" },
+  medium: { bg: "rgba(245,158,11,0.12)", color: "#f59e0b", label: "Medium" },
+  moderate: { bg: "rgba(245,158,11,0.12)", color: "#f59e0b", label: "Moderate" },
+  low: { bg: "rgba(16,185,129,0.12)", color: "#10b981", label: "Low" },
+};
+
+const getSeverityConfig = (severity) => {
+  if (!severity) return { bg: "rgba(100,116,139,0.1)", color: "#64748b", label: "Unknown" };
+  return severityConfig[severity.toLowerCase()] || { bg: "rgba(100,116,139,0.1)", color: "#64748b", label: severity };
+};
 
 export default function Reports() {
   const [reports, setReports] = useState([]);
   const [search, setSearch] = useState("");
+  const [viewReport, setViewReport] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+
+  const loadReports = () => {
+    setLoading(true);
+    setError(null);
+    fetch("http://127.0.0.1:8000/predictions")
+      .then((r) => {
+        if (!r.ok) throw new Error(`Network response was ${r.status}`);
+        return r.json();
+      })
+      .then((data) => {
+        setReports(data);
+      })
+      .catch((err) => {
+        console.error("Error loading reports:", err);
+        setError(err.message);
+        const cached = localStorage.getItem("patientReports");
+        if (cached) {
+          try {
+            setReports(JSON.parse(cached));
+          } catch (_) {}
+        }
+      })
+      .finally(() => {
+        setLoading(false);
+      });
+  };
 
   useEffect(() => {
-  fetch("http://127.0.0.1:8000/predictions")
-    .then((response) => response.json())
-    .then((data) => {
-      setReports(data);
-    })
-    .catch((error) => {
-      console.error("Error loading reports:", error);
-    });
-}, []);
+    loadReports();
+  }, []);
 
- const deleteReport = async (id) => {
-  try {
-    await fetch(`http://127.0.0.1:8000/predictions/${id}`, {
-      method: "DELETE",
-    });
+  const deleteReport = async (id) => {
+    try {
+      await fetch(`http://127.0.0.1:8000/predictions/${id}`, { method: "DELETE" });
+      setReports((prev) => prev.filter((r) => r.id !== id));
+    } catch (error) {
+      console.error(error);
+      alert("Delete failed");
+    }
+  };
 
-    setReports((prevReports) =>
-      prevReports.filter((report) => report.id !== id)
-    );
-  } catch (error) {
-    console.error(error);
-    alert("Delete failed");
-  }
-};
   const downloadPDF = (report) => {
- const doc = new jsPDF();
+    const doc = new jsPDF();
+    doc.setFillColor(14, 165, 233);
+    doc.rect(0, 0, 210, 40, "F");
+    try { doc.addImage(hospitalLogo, "PNG", 12, 5, 35, 30); } catch (_) {}
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(24);
+    doc.setTextColor(255, 255, 255);
+    doc.text("MedIntel AI", 58, 18);
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(10);
+    doc.text("Enterprise Clinical Decision Support Platform", 58, 27);
+    doc.setTextColor(0, 0, 0);
+    doc.setFontSize(20);
+    doc.text("Patient Medical Report", 105, 55, { align: "center" });
 
-doc.setFillColor(0,102,204);
-doc.rect(0,0,210,40,"F");
+    autoTable(doc, {
+      startY: 68,
+      head: [["Field", "Value"]],
+      body: [
+        ["Patient", report.patient_id],
+        ["Age", report.age],
+        ["Gender", report.gender],
+        ["Disease", report.disease],
+        ["Confidence", report.confidence + "%"],
+        ["Symptoms", report.symptoms],
+        ["Severity", report.severity],
+        ["Risk", report.risk],
+        ["Recommendation", report.recommendation],
+      ],
+      theme: "grid",
+      headStyles: { fillColor: [14, 165, 233], textColor: 255, fontSize: 12, halign: "center", fontStyle: "bold" },
+      bodyStyles: { fontSize: 11, cellPadding: 5, valign: "middle", textColor: 50 },
+      alternateRowStyles: { fillColor: [245, 248, 252] },
+      columnStyles: { 0: { cellWidth: 55, fontStyle: "bold" }, 1: { cellWidth: 120 } },
+      margin: { left: 18, right: 18 },
+    });
 
-// ADD THIS
-doc.addImage(hospitalLogo, "PNG", 12, 5, 35, 30);
+    const finalY = doc.lastAutoTable.finalY + 15;
+    doc.setDrawColor(14, 165, 233);
+    doc.line(20, finalY, 190, finalY);
+    doc.setFontSize(12);
+    doc.setTextColor(0);
+    try { doc.addImage(doctorSign, "PNG", 20, finalY + 5, 45, 18); } catch (_) {}
+    doc.text("Authorized Physician", 22, finalY + 28);
+    try { doc.addImage(seal, "PNG", 150, finalY + 2, 25, 25); } catch (_) {}
+    doc.text("Hospital Seal", 150, finalY + 31);
+    doc.setFontSize(10);
+    doc.setTextColor(80);
+    doc.text("Generated by MedIntel AI · Enterprise Clinical Decision Support Platform", 105, 285, { align: "center" });
+    doc.save(`${report.patient_id}_Report.pdf`);
+  };
 
-// Hospital Name
-doc.setFont("helvetica","bold");
-doc.setFontSize(28);
-doc.setTextColor(255,255,255);
-doc.text("MedIntel AI",60,18);
-
-doc.setFont("helvetica","normal");
-doc.setFontSize(11);
-doc.text("Enterprise Clinical Decision Support Platform",60,27);
-  // Report Title
-
-  doc.setTextColor(0,0,0);
-  doc.setFontSize(22);
-  doc.text("Patient Medical Report", 105, 55,{align:"center"});
-
-  autoTable(doc, {
-  startY: 68,
-
-  head: [["Field", "Value"]],
-
-  body: [
-    ["Patient", report.patient_id],
-    ["Age", report.age],
-    ["Gender", report.gender],
-    ["Disease", report.disease],
-    ["Confidence", report.confidence + "%"],
-    ["Symptoms", report.symptoms],
-    ["Severity", report.severity],
-    ["Risk", report.risk],
-    ["Recommendation", report.recommendation],
-  ],
-
-  theme: "grid",
-
-  headStyles: {
-    fillColor: [0, 102, 204],
-    textColor: 255,
-    fontSize: 12,
-    halign: "center",
-    fontStyle: "bold",
-  },
-
-  bodyStyles: {
-    fontSize: 11,
-    cellPadding: 5,
-    valign: "middle",
-    textColor: 50,
-  },
-
-  alternateRowStyles: {
-    fillColor: [245, 248, 252],
-  },
-
-  columnStyles: {
-    0: {
-      cellWidth: 55,
-      fontStyle: "bold",
-    },
-    1: {
-      cellWidth: 120,
-    },
-  },
-
-  margin: {
-    left: 18,
-    right: 18,
-  },
-});
-
-  // Footer
-  doc.setDrawColor(180);
-  doc.line(15, 280, 195, 280);
-
-  doc.setFontSize(10);
-  doc.setTextColor(120);
-
-  doc.text(
-    "Confidential Medical Report - Generated by MedIntel AI",
-    15,
-    287
+  const filteredReports = reports.filter((r) =>
+    r.patient_id?.toLowerCase().includes(search.toLowerCase())
   );
-const finalY = doc.lastAutoTable.finalY + 15;
-
-// Horizontal line
-doc.setDrawColor(0, 102, 204);
-doc.line(20, finalY, 190, finalY);
-
-// Doctor signature
-doc.setFontSize(12);
-doc.setTextColor(0);
-
-doc.addImage(doctorSign, "PNG", 20, finalY + 5, 45, 18);
-doc.text("Authorized Physician", 22, finalY + 28);
-
-// Hospital seal
-doc.addImage(seal, "PNG", 150, finalY + 2, 25, 25);
-doc.text("Hospital Seal", 150, finalY + 31);
-
-// Footer
-doc.setDrawColor(0, 102, 204);
-doc.line(20, 265, 190, 265);
-
-doc.setFontSize(10);
-doc.setTextColor(80);
-doc.text("Generated by MedIntel AI", 105, 273, {
-  align: "center",
-});
-
-doc.text("Enterprise Clinical Decision Support Platform", 105, 279, {
-  align: "center",
-});
-
-
-
-  doc.save(`${report.patient_id}_Report.pdf`);
-};
- const filteredReports = reports.filter((report) =>
-  report.patient_id.toLowerCase().includes(search.toLowerCase())
-);
 
   return (
-    <div
-      style={{
-        color: "white",
-        padding: "30px",
-      }}
-    >
-      <h1 style={{ marginBottom: "20px" }}>
-        📄 Patient Reports
-      </h1>
-
-      <input
-        type="text"
-        placeholder="Search patient..."
-        value={search}
-        onChange={(e) => setSearch(e.target.value)}
-        style={{
-          width: "100%",
-          padding: "12px",
-          marginBottom: "20px",
-          borderRadius: "10px",
-          border: "none",
-          background: "#1E293B",
-          color: "white",
-        }}
-      />
-
-      <table
-        style={{
-          width: "100%",
-          borderCollapse: "collapse",
-          background: "#0F172A",
-          borderRadius: "10px",
-          overflow: "hidden",
-        }}
+    <div>
+      {/* Search + Filter Bar */}
+      <motion.div
+        initial={{ opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.3 }}
+        className="flex items-center gap-4"
+        style={{ marginBottom: "var(--space-6)" }}
       >
-        <thead>
-          <tr style={{ background: "#1E293B" }}>
-            <th style={thStyle}>Patient</th>
-            <th style={thStyle}>Disease</th>
-            <th style={thStyle}>Confidence</th>
-            <th style={thStyle}>Severity</th>
-            <th style={thStyle}>Recommendation</th>
-            <th style={thStyle}>Date</th>
-            <th style={thStyle}>Action</th>
-          </tr>
-        </thead>
+        <div style={{ flex: 1, position: "relative" }}>
+          <MdSearch
+            size={18}
+            color="var(--text-muted)"
+            style={{ position: "absolute", left: 14, top: "50%", transform: "translateY(-50%)" }}
+          />
+          <input
+            type="text"
+            placeholder="Search patients by name..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="med-input"
+            style={{ paddingLeft: 42 }}
+          />
+        </div>
+        <button className="btn btn-secondary flex items-center gap-2">
+          <MdFilterList size={18} />
+          Filter
+        </button>
+      </motion.div>
 
-        <tbody>
-          {filteredReports.length === 0 ? (
-            <tr>
-              <td
-                colSpan="7"
+      {/* Stats row */}
+      {loading ? (
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "var(--space-4)", marginBottom: "var(--space-6)" }}>
+          {[1,2,3].map((k) => (
+            <div key={k} className="skeleton" style={{ height: 80, borderRadius: "var(--radius-lg)" }} />
+          ))}
+        </div>
+      ) : (
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns: "repeat(3, 1fr)",
+            gap: "var(--space-4)",
+            marginBottom: "var(--space-6)",
+          }}
+        >
+          {[
+            { label: "Total Reports", value: reports.length, color: "var(--brand-primary)" },
+            { label: "Critical Cases", value: reports.filter((r) => r.severity?.toLowerCase() === "critical" || r.severity?.toLowerCase() === "high").length, color: "var(--danger)" },
+            { label: "Stable Cases", value: reports.filter((r) => r.severity?.toLowerCase() === "low").length, color: "var(--success)" },
+          ].map((stat, i) => (
+            <motion.div
+              key={stat.label}
+              initial={{ opacity: 0, y: 16 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: i * 0.08 }}
+              className="card"
+              style={{ padding: "20px 24px" }}
+            >
+              <p style={{ fontSize: 28, fontWeight: 800, color: stat.color, letterSpacing: "-0.05em" }}>
+                {stat.value}
+              </p>
+              <p style={{ fontSize: 13, color: "var(--text-tertiary)", marginTop: 4 }}>{stat.label}</p>
+            </motion.div>
+          ))}
+        </div>
+      )}
+
+      {/* Reports Table */}
+      <motion.div
+        initial={{ opacity: 0, y: 20 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.4, delay: 0.15 }}
+        className="card"
+        style={{ overflow: "hidden" }}
+      >
+        {/* Table header */}
+        <div
+          className="flex items-center justify-between"
+          style={{ padding: "20px 24px 16px", borderBottom: "1px solid var(--border-subtle)" }}
+        >
+          <div className="flex items-center gap-3">
+            <div
+              style={{
+                width: 40,
+                height: 40,
+                borderRadius: "var(--radius-md)",
+                background: "rgba(14,165,233,0.1)",
+                border: "1px solid rgba(14,165,233,0.2)",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              <MdDescription size={20} color="var(--brand-primary)" />
+            </div>
+            <div>
+              <h3 className="section-title">Patient Reports</h3>
+              <p style={{ fontSize: 12, color: "var(--text-tertiary)", marginTop: 2 }}>
+                {filteredReports.length} records found
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {/* Column headers */}
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns: "2fr 1.5fr 1fr 1fr 1fr 120px",
+            padding: "10px 24px",
+            background: "rgba(255,255,255,0.02)",
+            borderBottom: "1px solid var(--border-subtle)",
+          }}
+        >
+          {["Patient", "Diagnosis", "Confidence", "Severity", "Date", "Actions"].map((h) => (
+            <span key={h} className="section-label">{h}</span>
+          ))}
+        </div>
+
+        {/* Rows */}
+        {loading ? (
+          <div style={{ padding: "60px 24px", textAlign: "center" }}>
+            <div className="skeleton" style={{ width: 64, height: 64, borderRadius: "var(--radius-xl)", margin: "0 auto" }} />
+          </div>
+        ) : error ? (
+          <div style={{ padding: "60px 24px", textAlign: "center", color: "var(--danger)" }}>
+            <p style={{ fontSize: 16, fontWeight: 600 }}>Failed to load reports</p>
+            <p style={{ fontSize: 13, marginTop: 4 }}>{error}</p>
+            <button className="btn btn-primary" style={{ marginTop: 12, marginRight: 8 }} onClick={loadReports}>Retry</button>
+            <button className="btn btn-secondary" style={{ marginTop: 12 }} onClick={() => setError(null)}>Dismiss</button>
+          </div>
+        ) : filteredReports.length === 0 ? (
+          <div
+            style={{
+              padding: "60px 24px",
+              textAlign: "center",
+            }}
+          >
+            <div
+              style={{
+                width: 64,
+                height: 64,
+                borderRadius: "var(--radius-xl)",
+                background: "rgba(255,255,255,0.04)",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                margin: "0 auto 16px",
+              }}
+            >
+              <MdDescription size={28} color="var(--text-muted)" />
+            </div>
+            <p style={{ fontSize: 16, fontWeight: 600, color: "var(--text-secondary)" }}>No reports found</p>
+            <p style={{ fontSize: 13, color: "var(--text-muted)", marginTop: 6 }}>
+              {search ? "Try a different search term" : "Run an AI prediction to generate a report"}
+            </p>
+          </div>
+        ) : (
+          filteredReports.map((report, index) => {
+            const sConf = getSeverityConfig(report.severity);
+            return (
+              <motion.div
+                key={report.id}
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                transition={{ delay: 0.2 + index * 0.04 }}
                 style={{
-                  padding: "20px",
-                  textAlign: "center",
+                  display: "grid",
+                  gridTemplateColumns: "2fr 1.5fr 1fr 1fr 1fr 120px",
+                  alignItems: "center",
+                  padding: "14px 24px",
+                  borderBottom: index < filteredReports.length - 1 ? "1px solid var(--border-subtle)" : "none",
+                  cursor: "pointer",
+                  transition: "background var(--transition-fast)",
                 }}
+                onMouseEnter={(e) => { e.currentTarget.style.background = "rgba(255,255,255,0.025)"; }}
+                onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; }}
               >
-                No reports found.
-              </td>
-            </tr>
-          ) : (
-            filteredReports.map((report) => (
-              <tr key={report.id}>
-                <td>{report.patient_id}</td>
-                <td>{report.disease}</td>
-                <td>{report.confidence}%</td>
-                <td>{report.severity}</td>
-                <td>{report.recommendation}</td>
-                <td>{new Date(report.created_at).toLocaleString()}</td>
+                {/* Patient */}
+                <div className="flex items-center gap-3">
+                  <div
+                    className="patient-avatar"
+                    style={{
+                      background: avatarGradients[index % avatarGradients.length],
+                      fontSize: 14,
+                      width: 36,
+                      height: 36,
+                    }}
+                  >
+                    {report.patient_id?.charAt(0)?.toUpperCase()}
+                  </div>
+                  <div>
+                    <p style={{ fontSize: 14, fontWeight: 600, color: "var(--text-primary)" }}>
+                      {report.patient_id}
+                    </p>
+                    <p style={{ fontSize: 11, color: "var(--text-tertiary)" }}>
+                      Age {report.age} · {report.gender}
+                    </p>
+                  </div>
+                </div>
 
-                <td style={tdStyle}>
+                {/* Diagnosis */}
+                <p style={{ fontSize: 13, color: "var(--text-secondary)", fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  {report.disease}
+                </p>
+
+                {/* Confidence */}
+                <p style={{ fontSize: 13, fontWeight: 700, color: "var(--success)" }}>
+                  {report.confidence}%
+                </p>
+
+                {/* Severity */}
+                <span
+                  className="badge"
+                  style={{ background: sConf.bg, color: sConf.color }}
+                >
+                  {sConf.label}
+                </span>
+
+                {/* Date */}
+                <p style={{ fontSize: 12, color: "var(--text-tertiary)" }}>
+                  {new Date(report.created_at).toLocaleDateString()}
+                </p>
+
+                {/* Actions */}
+                <div className="flex items-center gap-2">
                   <button
-                    style={viewButton}
-                    onClick={() =>
-                      alert(
-                        `Patient: ${report.patient_id}
-                        Disease: ${report.disease}
-                        Confidence: ${report.confidence}%
-                        Severity: ${report.severity}
-                        Recommendation: ${report.recommendation}
-                        Date: ${new Date(report.created_at).toLocaleString()}`
-                     )
-                    }
+                    onClick={(e) => { e.stopPropagation(); setViewReport(report); }}
+                    style={{
+                      width: 32,
+                      height: 32,
+                      borderRadius: "var(--radius-sm)",
+                      background: "rgba(14,165,233,0.1)",
+                      border: "1px solid rgba(14,165,233,0.2)",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      cursor: "pointer",
+                      transition: "all var(--transition-fast)",
+                    }}
+                    title="View"
                   >
-                    View
+                    <MdVisibility size={16} color="var(--brand-primary)" />
                   </button>
-
-                 <button
-                     style={downloadButton}
-                     onClick={() => downloadPDF(report)}
-                  >
-                      Download PDF
-                  </button>
-
                   <button
-                    style={deleteButton}
-                    onClick={() => deleteReport(report.id)}
+                    onClick={(e) => { e.stopPropagation(); downloadPDF(report); }}
+                    style={{
+                      width: 32,
+                      height: 32,
+                      borderRadius: "var(--radius-sm)",
+                      background: "rgba(16,185,129,0.1)",
+                      border: "1px solid rgba(16,185,129,0.2)",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      cursor: "pointer",
+                      transition: "all var(--transition-fast)",
+                    }}
+                    title="Download PDF"
                   >
-                    Delete
+                    <MdDownload size={16} color="var(--success)" />
                   </button>
-                </td>
-              </tr>
-            ))
-          )}
-        </tbody>
-      </table>
+                  <button
+                    onClick={(e) => { e.stopPropagation(); deleteReport(report.id); }}
+                    style={{
+                      width: 32,
+                      height: 32,
+                      borderRadius: "var(--radius-sm)",
+                      background: "rgba(239,68,68,0.1)",
+                      border: "1px solid rgba(239,68,68,0.2)",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      cursor: "pointer",
+                      transition: "all var(--transition-fast)",
+                    }}
+                    title="Delete"
+                  >
+                    <MdDelete size={16} color="var(--danger)" />
+                  </button>
+                </div>
+              </motion.div>
+            );
+          })
+        )}
+      </motion.div>
+
+      {/* Detail modal */}
+      {viewReport && (
+        <div
+          style={{
+            position: "fixed",
+            inset: 0,
+            background: "rgba(6,12,24,0.85)",
+            backdropFilter: "blur(8px)",
+            zIndex: 500,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            padding: "var(--space-8)",
+          }}
+          onClick={() => setViewReport(null)}
+        >
+          <motion.div
+            initial={{ opacity: 0, scale: 0.94 }}
+            animate={{ opacity: 1, scale: 1 }}
+            transition={{ duration: 0.3, type: "spring", bounce: 0.2 }}
+            className="card"
+            style={{ maxWidth: 520, width: "100%", padding: "var(--space-8)" }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between" style={{ marginBottom: "var(--space-6)" }}>
+              <h3 style={{ fontSize: 20, fontWeight: 700 }}>Patient Detail</h3>
+              <button
+                onClick={() => setViewReport(null)}
+                className="btn btn-ghost btn-sm"
+              >
+                ✕ Close
+              </button>
+            </div>
+
+            <div
+              style={{
+                background: "rgba(255,255,255,0.03)",
+                borderRadius: "var(--radius-md)",
+                border: "1px solid var(--border-subtle)",
+                overflow: "hidden",
+              }}
+            >
+              {[
+                ["Patient", viewReport.patient_id],
+                ["Age", viewReport.age],
+                ["Gender", viewReport.gender],
+                ["Disease", viewReport.disease],
+                ["Confidence", `${viewReport.confidence}%`],
+                ["Severity", viewReport.severity],
+                ["Risk", viewReport.risk],
+                ["Recommendation", viewReport.recommendation],
+              ].map(([label, value], i, arr) => (
+                <div
+                  key={label}
+                  className="flex items-center justify-between"
+                  style={{
+                    padding: "12px 16px",
+                    borderBottom: i < arr.length - 1 ? "1px solid var(--border-subtle)" : "none",
+                  }}
+                >
+                  <span style={{ fontSize: 13, color: "var(--text-tertiary)", fontWeight: 500 }}>{label}</span>
+                  <span style={{ fontSize: 13, fontWeight: 600, color: "var(--text-primary)", textAlign: "right", maxWidth: "60%" }}>
+                    {value}
+                  </span>
+                </div>
+              ))}
+            </div>
+
+            <button
+              onClick={() => downloadPDF(viewReport)}
+              className="btn btn-primary btn-full"
+              style={{ marginTop: "var(--space-5)", display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}
+            >
+              <MdDownload size={18} />
+              Download PDF Report
+            </button>
+          </motion.div>
+        </div>
+      )}
     </div>
   );
 }
-
-const thStyle = {
-  padding: "15px",
-  textAlign: "left",
-};
-
-const tdStyle = {
-  padding: "15px",
-  borderBottom: "1px solid #334155",
-};
-
-const viewButton = {
-  padding: "7px 12px",
-  marginRight: "8px",
-  background: "#2563EB",
-  color: "white",
-  border: "none",
-  borderRadius: "6px",
-  cursor: "pointer",
-};
-
-const downloadButton = {
-  padding: "7px 12px",
-  marginRight: "8px",
-  background: "#059669",
-  color: "white",
-  border: "none",
-  borderRadius: "6px",
-  cursor: "pointer",
-};
-
-const deleteButton = {
-  padding: "7px 12px",
-  background: "#DC2626",
-  color: "white",
-  border: "none",
-  borderRadius: "6px",
-  cursor: "pointer",
-};

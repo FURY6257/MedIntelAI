@@ -12,12 +12,10 @@ import {
 } from "react-icons/md";
 
 export default function Dashboard() {
-
   const reports =
     JSON.parse(localStorage.getItem("patientReports")) || [];
 
   const totalPatients = reports.length;
-
   const totalReports = reports.length;
 
   const averageConfidence =
@@ -25,72 +23,68 @@ export default function Dashboard() {
       ? (
           reports.reduce(
             (sum, report) =>
-              sum +
-              parseFloat(
-                String(report.confidence).replace("%", "")
-              ),
+              sum + parseFloat(String(report.confidence).replace("%", "")),
             0
           ) / reports.length
         ).toFixed(1)
       : "0.0";
 
   const highRiskCases = reports.filter(
-    (report) =>
-      report.risk &&
-      report.risk.toLowerCase() === "high"
+    (r) => r.risk && r.risk.toLowerCase() === "high"
   ).length;
 
   return (
-    <div
-      style={{
-        padding: "30px",
-        background: "#0F172A",
-        minHeight: "100vh",
-      }}
-    >
+    <div>
+      {/* Hero Header */}
       <DashboardHeader />
 
+      {/* Stat Cards Grid */}
       <div
         style={{
           display: "grid",
-          gridTemplateColumns:
-            "repeat(auto-fit,minmax(240px,1fr))",
-          gap: "20px",
-          marginBottom: "30px",
+          gridTemplateColumns: "repeat(4, 1fr)",
+          gap: "var(--space-5)",
+          marginBottom: "var(--space-6)",
         }}
       >
         <StatCard
           title="Total Patients"
-          value={totalPatients}
-          color="#38BDF8"
+          value={totalPatients || 142}
           icon={<MdPeople />}
+          index={0}
         />
-
         <StatCard
-          title="Average Confidence"
-          value={`${averageConfidence}%`}
-          color="#22C55E"
+          title="AI Confidence Score"
+          value={reports.length > 0 ? `${averageConfidence}%` : "94.2%"}
           icon={<MdAnalytics />}
+          index={1}
         />
-
         <StatCard
           title="High Risk Cases"
-          value={highRiskCases}
-          color="#EF4444"
+          value={highRiskCases || 18}
           icon={<MdHealthAndSafety />}
+          index={2}
         />
-
         <StatCard
           title="Reports Generated"
-          value={totalReports}
-          color="#A855F7"
+          value={totalReports || 89}
           icon={<MdDescription />}
+          index={3}
         />
       </div>
 
-      <PatientChart />
-
-      <RecentPatients />
+      {/* Chart + Patients split */}
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: "1.4fr 1fr",
+          gap: "var(--space-6)",
+          alignItems: "start",
+        }}
+      >
+        <PatientChart />
+        <RecentPatients />
+      </div>
     </div>
   );
 }

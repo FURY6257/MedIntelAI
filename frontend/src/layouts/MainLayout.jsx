@@ -4,37 +4,20 @@ import Navbar from "./Navbar";
 
 export default function MainLayout({ children }) {
   return (
-    <div
-      style={{
-        display: "flex",
-        minHeight: "100vh",
-        background: "#020817",
-      }}
-    >
-      {/* Sidebar */}
+    <div className="app-layout">
+      {/* Left Sidebar */}
       <Sidebar />
 
-      {/* Right Side */}
-      <div
-        style={{
-          flex: 1,
-          display: "flex",
-          flexDirection: "column",
-        }}
-      >
-        {/* Navbar */}
+      {/* Main Content Area */}
+      <div className="app-main">
+        {/* Top Bar */}
         <Navbar />
 
-        {/* Main Content */}
-        <main
-          style={{
-            flex: 1,
-            padding: "30px",
-            background: "#0F172A",
-            overflowY: "auto",
-          }}
-        >
-          {children}
+        {/* Scrollable Content */}
+        <main style={{ flex: 1, overflowY: "auto" }}>
+          <div className="app-content">
+            {children}
+          </div>
         </main>
       </div>
     </div>

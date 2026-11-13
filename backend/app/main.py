@@ -159,6 +159,19 @@ def predict(
     db.add(prediction_record)
 
     db.commit()
+    differentials = []
+    try:
+        prob_indices = probabilities.argsort()[::-1][:5]
+        differentials = [
+            {
+                "disease": str(label_encoder.classes_[idx]),
+                "probability": round(float(probabilities[idx] * 100), 1)
+            }
+            for idx in prob_indices
+        ]
+    except Exception:
+        differentials = []
+
     return {
         "patient": data.patient_name,
         "age": data.age,
@@ -169,7 +182,8 @@ def predict(
         "risk": risk,
         "recommendation": recommendation,
         "matched_symptoms": matched,
-        "unmatched_symptoms": unmatched
+        "unmatched_symptoms": unmatched,
+        "differentials": differentials
     }
 
 @app.get("/patients")
